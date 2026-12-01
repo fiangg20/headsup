@@ -202,22 +202,55 @@ internal sealed class MicMonitor : IDisposable
 
     private double Measure(IntPtr data, int bytes)
     {
+        const int frameSize = 160;
         int count = bytes / 2;
-        if (count <= 0)
+        if (count < frameSize)
         {
             return -100;
         }
 
         Marshal.Copy(data, scratch, 0, count);
 
-        double sum = 0;
-        for (int i = 0; i < count; i++)
+        int frames = count / frameSize;
+        var levels = new double[frames];
+        double total = 0;
+        double peak = -100;
+
+        for (int f = 0; f < frames; f++)
         {
-            double s = scratch[i] / 32768.0;
-            sum += s * s;
+            double sum = 0;
+            int start = f * frameSize;
+            for (int i = 0; i < frameSize; i++)
+            {
+                double s = scratch[start + i] / 32768.0;
+                sum += s * s;
+            }
+
+            total += sum;
+            double rms = Math.Sqrt(sum / frameSize);
+            levels[f] = rms < 0.00001 ? -100 : 20 * Math.Log10(rms);
+            if (levels[f] > peak)
+            {
+                peak = levels[f];
+            }
         }
 
-        double rms = Math.Sqrt(sum / count);
-        return rms < 0.00001 ? -100 : 20 * Math.Log10(rms);
+        int sustained = 0;
+        for (int f = 0; f < frames; f++)
+        {
+            if (levels[f] >= peak - 10)
+            {
+                sustained++;
+            }
+        }
+
+        if (sustained >= frames * 0.6)
+        {
+            double overall = Math.Sqrt(total / (frames * frameSize));
+            return overall < 0.00001 ? -100 : 20 * Math.Log10(overall);
+        }
+
+        Array.Sort(levels);
+        return levels[frames / 2];
     }
 }
