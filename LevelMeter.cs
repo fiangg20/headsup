@@ -21,7 +21,7 @@ internal sealed class LevelMeter : Control
     {
         SetStyle(
             ControlStyles.UserPaint |
-            ControlStyles.AllPaintingInPaintEvent |
+            ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer |
             ControlStyles.ResizeRedraw,
             true);
