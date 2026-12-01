@@ -34,6 +34,11 @@ internal sealed class Detector
     {
         get
         {
+            if (settings.ManualAlert)
+            {
+                return settings.AlertDb;
+            }
+
             double margin = 20 - settings.Sensitivity * 1.5;
             return Math.Max(floor + margin, -52);
         }

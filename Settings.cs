@@ -6,6 +6,8 @@ internal sealed class Settings
 {
     public int Sensitivity { get; set; } = 6;
     public double CeilingDb { get; set; } = -22;
+    public bool ManualAlert { get; set; }
+    public double AlertDb { get; set; } = -45;
     public bool Chime { get; set; } = true;
     public bool Banner { get; set; } = true;
     public bool Toast { get; set; } = true;
@@ -30,7 +32,8 @@ internal sealed class Settings
                 if (loaded != null)
                 {
                     loaded.Sensitivity = Math.Clamp(loaded.Sensitivity, 1, 10);
-                    loaded.CeilingDb = Math.Clamp(loaded.CeilingDb, -60.0, -3.0);
+                    loaded.CeilingDb = Math.Clamp(loaded.CeilingDb, -75.0, -3.0);
+                    loaded.AlertDb = Math.Clamp(loaded.AlertDb, -75.0, -6.0);
                     return loaded;
                 }
             }

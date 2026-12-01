@@ -5,11 +5,22 @@ namespace HeadsUp;
 internal sealed class LevelMeter : Control
 {
     private const double MinDb = -80;
+    private const double LowestSet = -75;
+    private const double HighestSet = -3;
     private static readonly Color Amber = Color.FromArgb(255, 176, 64);
     private static readonly Color Mint = Color.FromArgb(84, 214, 164);
     private static readonly Color Rose = Color.FromArgb(255, 107, 122);
     private static readonly Color Dim = Color.FromArgb(138, 143, 160);
     private static readonly Font SmallFont = new("Segoe UI", 8.5f);
+    private int dragging;
+
+    public event Action<double>? ThresholdChanged;
+
+    public event Action<double>? CeilingChanged;
+
+    public event Action? ThresholdReset;
+
+    public event Action? DragEnded;
 
     public double Level { get; set; } = -100;
 
@@ -35,14 +46,12 @@ internal sealed class LevelMeter : Control
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
         g.Clear(BackColor);
 
-        float k = DeviceDpi / 96f;
-        float padX = 16 * k;
+        Geometry(out float padX, out float w, out float k);
         float barTop = 22 * k;
         float barH = 16 * k;
-        float w = Width - padX * 2;
 
         using var dimBrush = new SolidBrush(Dim);
-        g.DrawString("MIC LEVEL", SmallFont, dimBrush, padX, 3 * k);
+        g.DrawString("MIC LEVEL  -  drag the lines to adjust", SmallFont, dimBrush, padX, 3 * k);
 
         using (var track = new SolidBrush(Color.FromArgb(42, 45, 57)))
         {
@@ -66,12 +75,12 @@ internal sealed class LevelMeter : Control
             g.FillRectangle(fill, padX, barTop, lx - padX, barH);
         }
 
-        using (var amberPen = new Pen(Amber, 2f * k))
+        using (var amberPen = new Pen(Amber, 3f * k))
         {
             g.DrawLine(amberPen, tx, barTop - 8 * k, tx, barTop + barH + 8 * k);
         }
 
-        using (var rosePen = new Pen(Rose, 2f * k))
+        using (var rosePen = new Pen(Rose, 3f * k))
         {
             g.DrawLine(rosePen, cx, barTop - 8 * k, cx, barTop + barH + 8 * k);
         }
@@ -80,9 +89,101 @@ internal sealed class LevelMeter : Control
         using var amberBrush = new SolidBrush(Amber);
         using var roseBrush = new SolidBrush(Rose);
         g.FillRectangle(amberBrush, padX, ly + 4 * k, 3 * k, 10 * k);
-        g.DrawString("Alert level", SmallFont, dimBrush, padX + 8 * k, ly);
-        g.FillRectangle(roseBrush, padX + 130 * k, ly + 4 * k, 3 * k, 10 * k);
-        g.DrawString("Your voice limit", SmallFont, dimBrush, padX + 138 * k, ly);
+        g.DrawString("Alert level " + Format(Threshold), SmallFont, dimBrush, padX + 8 * k, ly);
+        g.FillRectangle(roseBrush, padX + 150 * k, ly + 4 * k, 3 * k, 10 * k);
+        g.DrawString("Your voice limit " + Format(Ceiling), SmallFont, dimBrush, padX + 158 * k, ly);
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left)
+        {
+            return;
+        }
+
+        dragging = HitMarker(e.X);
+        if (dragging != 0)
+        {
+            Capture = true;
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+
+        if (dragging == 0)
+        {
+            Cursor = HitMarker(e.X) != 0 ? Cursors.SizeWE : Cursors.Default;
+            return;
+        }
+
+        double db = FromX(e.X);
+        if (dragging == 1)
+        {
+            ThresholdChanged?.Invoke(db);
+        }
+        else
+        {
+            CeilingChanged?.Invoke(db);
+        }
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (dragging != 0)
+        {
+            dragging = 0;
+            Capture = false;
+            DragEnded?.Invoke();
+        }
+    }
+
+    protected override void OnMouseDoubleClick(MouseEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+        if (e.Button == MouseButtons.Left && HitMarker(e.X) == 1)
+        {
+            ThresholdReset?.Invoke();
+        }
+    }
+
+    private void Geometry(out float padX, out float w, out float k)
+    {
+        k = DeviceDpi / 96f;
+        padX = 16 * k;
+        w = Math.Max(1f, Width - padX * 2);
+    }
+
+    private int HitMarker(int x)
+    {
+        Geometry(out float padX, out float w, out float k);
+        float tx = padX + Pos(Threshold, w);
+        float cx = padX + Pos(Ceiling, w);
+        float reach = 10 * k;
+        float dt = Math.Abs(x - tx);
+        float dc = Math.Abs(x - cx);
+
+        if (dt > reach && dc > reach)
+        {
+            return 0;
+        }
+
+        return dt <= dc ? 1 : 2;
+    }
+
+    private double FromX(int x)
+    {
+        Geometry(out float padX, out float w, out _);
+        double f = Math.Clamp((x - padX) / w, 0.0, 1.0);
+        return Math.Clamp(MinDb + f * 80.0, LowestSet, HighestSet);
+    }
+
+    private static string Format(double db)
+    {
+        return Math.Round(db).ToString("0") + " dB";
     }
 
     private static float Pos(double db, float width)

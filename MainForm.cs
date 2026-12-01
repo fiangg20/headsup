@@ -116,7 +116,7 @@ internal sealed class MainForm : Form
         slider.Minimum = 1;
         slider.Maximum = 10;
         slider.Value = settings.Sensitivity;
-        sensitivityValue.Text = settings.Sensitivity + " / 10";
+        UpdateSensitivityLabel();
         Controls.Add(slider);
 
         calibrateButton = MakeButton("Calibrate my voice", new Rectangle(24, 326, 352, 40), Surface, Ink);
@@ -142,9 +142,35 @@ internal sealed class MainForm : Form
         slider.ValueChanged += (_, _) =>
         {
             settings.Sensitivity = slider.Value;
-            sensitivityValue.Text = slider.Value + " / 10";
+            settings.ManualAlert = false;
             settings.Save();
+            UpdateSensitivityLabel();
+            RefreshMeterMarkers();
         };
+
+        meter.ThresholdChanged += db =>
+        {
+            settings.ManualAlert = true;
+            settings.AlertDb = Math.Round(Math.Min(db, settings.CeilingDb - 3), 1);
+            UpdateSensitivityLabel();
+            RefreshMeterMarkers();
+        };
+
+        meter.CeilingChanged += db =>
+        {
+            settings.CeilingDb = Math.Round(Math.Max(db, detector.Threshold + 3), 1);
+            RefreshMeterMarkers();
+        };
+
+        meter.ThresholdReset += () =>
+        {
+            settings.ManualAlert = false;
+            settings.Save();
+            UpdateSensitivityLabel();
+            RefreshMeterMarkers();
+        };
+
+        meter.DragEnded += () => settings.Save();
 
         chimeCheck.CheckedChanged += (_, _) =>
         {
@@ -380,9 +406,7 @@ internal sealed class MainForm : Form
         if (Visible && WindowState != FormWindowState.Minimized)
         {
             meter.Level = db;
-            meter.Threshold = detector.Threshold;
-            meter.Ceiling = settings.CeilingDb;
-            meter.Invalidate();
+            RefreshMeterMarkers();
             UpdateStatus();
         }
     }
@@ -408,6 +432,18 @@ internal sealed class MainForm : Form
         }
 
         UpdateStatus();
+    }
+
+    private void UpdateSensitivityLabel()
+    {
+        sensitivityValue.Text = settings.ManualAlert ? "Manual" : settings.Sensitivity + " / 10";
+    }
+
+    private void RefreshMeterMarkers()
+    {
+        meter.Threshold = detector.Threshold;
+        meter.Ceiling = settings.CeilingDb;
+        meter.Invalidate();
     }
 
     private void UpdateStatus()
