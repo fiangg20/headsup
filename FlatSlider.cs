@@ -34,7 +34,7 @@ internal sealed class FlatSlider : Control
     {
         SetStyle(
             ControlStyles.UserPaint |
-            ControlStyles.AllPaintingInPaintEvent |
+            ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer |
             ControlStyles.ResizeRedraw,
             true);
